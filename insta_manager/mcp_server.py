@@ -17,6 +17,7 @@ Safety model
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sys
@@ -37,6 +38,10 @@ from insta_manager.registry import AccountRecord, AccountRegistry
 from insta_manager.scheduler.db import SchedulerStore
 from insta_manager.scheduler.runner import run_due
 from insta_manager.uploaders import get_uploader
+
+# httpx logs full request URLs at INFO, and Graph API calls carry access tokens in the query string.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
 
 mcp = MCPServer(
     "insta-manager",
