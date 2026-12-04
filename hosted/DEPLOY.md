@@ -25,7 +25,7 @@ Vercel Cron --every 5 min--> /api/run-due  --> downloads the video from Drive --
    (default 360), `HOSTED_MAX_VIDEO_MB` (default 100).
 5. Deploy. Open `https://<project>.vercel.app/health` → `{"ok": true}`.
 
-If the build log says `No module named 'mcp'`, Vercel installed from `pyproject.toml` instead of `requirements.txt`;
+Vercel installs from `[project] dependencies` in `pyproject.toml` (not extras, not requirements.txt), so `mcp` and `psycopg` are listed there.
 add `hosted` to the dependencies (`pip install ".[hosted]"`) or move `mcp` and `psycopg[binary]` into
 `[project] dependencies`.
 
