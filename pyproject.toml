@@ -22,14 +22,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mcp = [
+    "mcp>=2.0",
+]
 dev = [
     "pytest>=8.0",
     "pytest-httpx>=0.30.0",
     "respx>=0.21.0",
+    "mcp>=2.0",
 ]
 
 [project.scripts]
 insta-manager = "insta_manager.cli:app"
+insta-manager-mcp = "insta_manager.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

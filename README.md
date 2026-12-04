@@ -581,6 +581,28 @@ Use the `ig_user_id` and `access_token` from the registry. When writing scripts,
 
 ---
 
+## MCP server (use insta-manager from Claude and other MCP clients)
+
+`insta-manager-mcp` exposes the CLI as MCP tools over stdio, so an AI client can list accounts, publish, moderate comments and read insights without shelling out. It runs on your own computer and uses the same `~/.insta-manager/` registry and tokens as the CLI.
+
+Install and register (Claude Code example):
+
+```bash
+pip install -e ".[mcp]"
+claude mcp add insta-manager   --env INSTA_MANAGER_MCP_ALLOWED_DIRS="/path/to/your/media"   -- /path/to/insta-manager-mcp
+```
+
+Tools: `list_accounts`, `check_tokens`, `remove_account`, `publishing_limit`, `container_status`, `publish_reel`, `publish_image`, `publish_story`, `publish_carousel`, `delete_media`, `list_comments`, `add_comment`, `reply_to_comment`, `hide_comment`, `delete_comment`, `set_comments_enabled`, `account_insights`, `media_insights`, `schedule_add`, `schedule_list`, `schedule_run_due`.
+
+Safety model:
+
+- **No secrets through the model.** `account add`, `auth exchange` and `auth login` are not exposed. Run those yourself in a terminal; tokens and the App Secret never appear in tool arguments or results, and error text is scrubbed of `EAA…` tokens.
+- **Dry run by default.** Every tool that changes Instagram (publish, delete, comment, hide) only previews unless `confirm=true`, and the client's own approval prompt is a second gate.
+- **Folder allow-list.** Local media is only read from folders listed in `INSTA_MANAGER_MCP_ALLOWED_DIRS` (separated by `;` on Windows, `:` elsewhere). Unset means file uploads are refused.
+- **Scheduling is still local.** Instagram's API cannot hold a scheduled post, so `schedule_add` only queues a job; it posts only when `schedule_run_due` (or `schedule daemon`) runs on a computer that is on.
+
+---
+
 ## Renewing tokens (about 60 days)
 
 Long-lived tokens from this flow last about **60 days**. `auth check-tokens` will show `expires_at` and `valid`.
