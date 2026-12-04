@@ -29,12 +29,19 @@ If the build log says `No module named 'mcp'`, Vercel installed from `pyproject.
 add `hosted` to the dependencies (`pip install ".[hosted]"`) or move `mcp` and `psycopg[binary]` into
 `[project] dependencies`.
 
-## 2. Cron
-`vercel.json` runs `/api/run-due` every 5 minutes; Vercel sends `Authorization: Bearer $CRON_SECRET` automatically.
-**Check your plan:** if the deploy is rejected for a sub-daily cron on the free (Hobby) plan, either upgrade or switch
-to Vercel's Schedules feature. Posts go out on the first cron run after their time, so expect up to ~5 minutes
-(more on Hobby) of delay. Jobs more than `HOSTED_MAX_LATE_MINUTES` late are marked **missed** and never posted
-(so a long outage cannot dump a pile of old reels at once).
+## 2. What triggers the posting
+Vercel's free (Hobby) plan may only allow a cron once a day, so the 5-minute trigger is a **GitHub Actions**
+workflow (`.github/workflows/run-due.yml`) that calls `/api/run-due`. `vercel.json` keeps one daily cron as a backup.
+In the GitHub repo: **Settings -> Secrets and variables -> Actions -> New repository secret**, add:
+- `RUN_DUE_URL` = `https://<project>.vercel.app/api/run-due`
+- `CRON_SECRET` = the same value you put in Vercel
+
+Then Actions -> **run-due** -> **Run workflow** once to test (it should print `HTTP 200`).
+Notes: GitHub may delay scheduled runs by several minutes, and pauses scheduled workflows on a repo with no activity
+for 60 days (a commit or a manual run wakes it). On Vercel Pro you can instead set `"schedule": "*/5 * * * *"` in
+`vercel.json` and delete the workflow. Posts go out on the first run after their time, so expect up to ~5-15 minutes
+of delay. Jobs more than `HOSTED_MAX_LATE_MINUTES` late are marked **missed** and never posted (so a long outage
+cannot dump a pile of old reels at once).
 
 ## 3. Connect Claude
 claude.ai → Settings → **Connectors → Add custom connector** → URL:

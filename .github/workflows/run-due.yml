@@ -1,0 +1,30 @@
+name: run-due
+
+# Pings the hosted server every 5 minutes so due Reels get posted. Works on Vercel's free (Hobby) plan,
+# where Vercel's own cron may run only once a day. Needs two repository secrets (Settings -> Secrets -> Actions):
+#   RUN_DUE_URL  e.g. https://<project>.vercel.app/api/run-due
+#   CRON_SECRET  the same value as the CRON_SECRET environment variable in Vercel
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: run-due
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Call /api/run-due
+        env:
+          RUN_DUE_URL: ${{ secrets.RUN_DUE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$RUN_DUE_URL" ] || [ -z "$CRON_SECRET" ]; then echo "Secrets not set yet; skipping."; exit 0; fi
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 330 -H "Authorization: Bearer $CRON_SECRET" "$RUN_DUE_URL")
+          echo "HTTP $code"
+          head -c 600 out.json; echo
+          [ "$code" = "200" ]

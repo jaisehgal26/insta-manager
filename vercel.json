@@ -4,6 +4,6 @@
     "app.py": { "maxDuration": 300 }
   },
   "crons": [
-    { "path": "/api/run-due", "schedule": "*/5 * * * *" }
+    { "path": "/api/run-due", "schedule": "0 3 * * *" }
   ]
 }
