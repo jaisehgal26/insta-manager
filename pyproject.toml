@@ -25,11 +25,16 @@ dependencies = [
 mcp = [
     "mcp>=2.0",
 ]
+hosted = [
+    "mcp>=2.0",
+    "psycopg[binary]>=3.1",
+]
 dev = [
     "pytest>=8.0",
     "pytest-httpx>=0.30.0",
     "respx>=0.21.0",
     "mcp>=2.0",
+    "psycopg[binary]>=3.1",
 ]
 
 [project.scripts]
@@ -38,7 +43,7 @@ insta-manager-mcp = "insta_manager.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["insta_manager*"]
+include = ["insta_manager*", "hosted*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
