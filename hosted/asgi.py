@@ -2,19 +2,22 @@
 
   /s/<MCP_SECRET>/mcp     MCP over streamable HTTP (stateless). Also /mcp with 'Authorization: Bearer <MCP_SECRET>'.
   /api/run-due            called by Vercel Cron with 'Authorization: Bearer <CRON_SECRET>'; posts due jobs.
+  /s/<MCP_SECRET>/connect redirects to the Instagram consent screen; /connect/callback finishes it.
   /health                 liveness check (no secrets, no data).
 """
 from __future__ import annotations
 
 import asyncio
 import hmac
+import html
 import json
+from urllib.parse import parse_qs
 from typing import Any
 
 from mcp.server.transport_security import TransportSecuritySettings
 
-from hosted import runner, tools
-from hosted.settings import env, redact
+from hosted import connect, runner, tools
+from hosted.settings import ConfigError, env, redact
 
 
 def _same(a: str, b: str | None) -> bool:
@@ -26,6 +29,22 @@ async def _json(send, status: int, body: dict[str, Any]) -> None:
     await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(data)).encode())]})
     await send({"type": "http.response.body", "body": data})
+
+
+async def _html(send, status: int, title: str, message: str) -> None:
+    page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            f"<title>{html.escape(title)}</title><body style='font-family:system-ui;max-width:32rem;margin:4rem auto;padding:0 1rem'>"
+            f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>").encode()
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"text/html; charset=utf-8"), (b"content-length", str(len(page)).encode()),
+                            (b"cache-control", b"no-store"), (b"referrer-policy", b"no-referrer")]})
+    await send({"type": "http.response.body", "body": page})
+
+
+async def _redirect(send, url: str) -> None:
+    await send({"type": "http.response.start", "status": 302,
+                "headers": [(b"location", url.encode()), (b"content-length", b"0"), (b"cache-control", b"no-store")]})
+    await send({"type": "http.response.body", "body": b""})
 
 
 def _bearer(scope) -> str:
@@ -94,13 +113,34 @@ class HostedApp:
                 results = await asyncio.to_thread(lambda: runner.run_due(tools.store()))
             except Exception as e:  # never leak details
                 return await _json(send, 500, {"error": redact(f"{type(e).__name__}: {e}")})
-            return await _json(send, 200, {"ran": len(results), "results": results})
+            try:
+                refreshed = await asyncio.to_thread(lambda: connect.refresh_due(tools.store()))
+            except Exception:
+                refreshed = []
+            return await _json(send, 200, {"ran": len(results), "results": results, "refreshed": refreshed})
+
+        if path == "/connect/callback":
+            q = {k: v[0] for k, v in parse_qs(scope.get("query_string", b"").decode()).items()}
+            if q.get("error") or not q.get("code") or not connect.check_state(q.get("state", "")):
+                return await _html(send, 400, "Not connected", "The connection was cancelled or the link expired. Ask for a new connect link and try again.")
+            try:
+                alias = await asyncio.to_thread(lambda: connect.complete_connection(q["code"]))
+            except (connect.ConnectError, ConfigError) as e:
+                return await _html(send, 400, "Not connected", redact(str(e)))
+            except Exception:
+                return await _html(send, 500, "Not connected", "Something went wrong while connecting. Nothing was saved.")
+            return await _html(send, 200, "Connected", f"The Instagram account '{alias}' is connected. You can close this page.")
 
         secret = env("MCP_SECRET")
         if not secret:
             return await _json(send, 503, {"error": "server is not configured"})
         prefix = f"/s/{secret}"
         authorised = False
+        if path == f"{prefix}/connect":
+            try:
+                return await _redirect(send, connect.authorize_url(connect.make_state()))
+            except ConfigError as e:
+                return await _json(send, 503, {"error": str(e)})
         if path == f"{prefix}/mcp" or path == f"{prefix}/mcp/":
             authorised = True
         elif path in ("/mcp", "/mcp/") and _same(_bearer(scope), secret):

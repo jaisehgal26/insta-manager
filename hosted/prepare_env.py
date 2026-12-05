@@ -17,6 +17,8 @@ import secrets
 import sys
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+
 
 def home() -> Path:
     return Path(os.environ.get("INSTA_MANAGER_HOME", Path.home() / ".insta-manager")).expanduser()
@@ -24,16 +26,14 @@ def home() -> Path:
 
 def main() -> int:
     src = home() / "accounts.json"
-    if not src.exists():
-        print(f"No linked accounts found at {src}. Run `insta-manager auth exchange` first.")
-        return 1
-    accounts = [
-        {"alias": a["alias"], "ig_user_id": a["ig_user_id"], "page_id": a.get("page_id", ""), "access_token": a["access_token"]}
-        for a in json.loads(src.read_text(encoding="utf-8")).get("accounts", [])
-    ]
+    accounts = []
+    if src.exists():
+        accounts = [
+            {"alias": a["alias"], "ig_user_id": a["ig_user_id"], "page_id": a.get("page_id", ""), "access_token": a["access_token"]}
+            for a in json.loads(src.read_text(encoding="utf-8")).get("accounts", [])
+        ]
     if not accounts:
-        print("accounts.json has no accounts.")
-        return 1
+        print("No Facebook-Login accounts found (fine if you will connect accounts with the /connect link instead).")
 
     out = home() / "vercel-env.txt"
     old: dict[str, str] = {}
@@ -43,7 +43,9 @@ def main() -> int:
                 k, v = line.split("=", 1)
                 old[k] = v
     values = {
-        "INSTA_ACCOUNTS": json.dumps(accounts, separators=(",", ":")),
+        **({"INSTA_ACCOUNTS": json.dumps(accounts, separators=(",", ":"))} if accounts else {}),
+        # Encrypts Instagram-Login tokens stored in the database. Losing it means reconnecting those accounts.
+        "TOKEN_ENC_KEY": old.get("TOKEN_ENC_KEY") or Fernet.generate_key().decode(),
         "MCP_SECRET": old.get("MCP_SECRET") or secrets.token_urlsafe(32),
         "CRON_SECRET": old.get("CRON_SECRET") or secrets.token_urlsafe(32),
     }
@@ -54,7 +56,8 @@ def main() -> int:
         pass
     print(f"Wrote {out}")
     print("Variables:", ", ".join(f"{k} ({len(v)} chars)" for k, v in values.items()))
-    print(f"Accounts included: {', '.join(a['alias'] for a in accounts)}")
+    print(f"Accounts included: {', '.join(a['alias'] for a in accounts) or 'none'}")
+    print("Also set IG_APP_ID and IG_APP_SECRET (Meta app -> Instagram -> API setup with Instagram login) in Vercel yourself.")
     print("Values were NOT printed. Open the file yourself and paste each value into Vercel.")
     return 0
 

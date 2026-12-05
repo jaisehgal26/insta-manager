@@ -8,10 +8,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from insta_manager.api import comments, publishing
-from insta_manager.api.client import GraphAPIError, GraphClient
+from insta_manager.api.client import GraphAPIError
 
 from hosted import drive
-from hosted.settings import api_version, load_accounts, max_late_minutes, max_video_bytes, redact
+from hosted.settings import load_accounts, make_client, max_late_minutes, max_video_bytes, redact
 from hosted.store import Job, JobStore, parse_iso
 
 
@@ -22,7 +22,7 @@ def post_reel(account_alias: str, drive_link: str, caption: str | None, share_to
     acct = accounts.get(account_alias)
     if not acct:
         raise ValueError(f"Unknown account '{account_alias}'.")
-    client = GraphClient(api_version=api_version(), access_token=acct.access_token)
+    client = make_client(acct)
     publishing.assert_can_publish(publishing.get_content_publishing_limit(client, acct.ig_user_id))
     tmp = Path(tempfile.gettempdir()) / f"reel-{uuid.uuid4().hex}.mp4"
     try:

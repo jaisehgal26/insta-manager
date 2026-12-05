@@ -26,7 +26,12 @@ class GraphClient:
         access_token: str | None = None,
         timeout: float = 120.0,
         transport: httpx.BaseTransport | None = None,
+        instagram_login: bool = False,
     ) -> None:
+        # Tokens from "Instagram API with Instagram Login" talk to graph.instagram.com, not graph.facebook.com.
+        self.instagram_login = instagram_login
+        if instagram_login:
+            self.GRAPH_HOST = "https://graph.instagram.com"
         ver = api_version.strip()
         if not ver.startswith("v"):
             ver = f"v{ver}"
@@ -113,7 +118,8 @@ class GraphClient:
         token = access_token or self.access_token
         if not token:
             raise GraphAPIError("access_token required for rupload")
-        url = f"{self.RUPLOAD_HOST}/{self.api_version}/{session_id}"
+        prefix = "ig-api-upload/" if self.instagram_login else ""
+        url = f"{self.RUPLOAD_HOST}/{prefix}{self.api_version}/{session_id}"
         headers = {
             "Authorization": f"OAuth {token}",
             "offset": "0",

@@ -33,6 +33,20 @@ CREATE TABLE IF NOT EXISTS jobs (
 )
 """
 
+ACCOUNTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS ig_accounts (
+    alias TEXT PRIMARY KEY,
+    ig_user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    token_enc TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    refreshed_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)
+"""
+
+ACCOUNT_COLUMNS = ("alias", "ig_user_id", "username", "token_enc", "expires_at", "refreshed_at", "created_at")
+
 COLUMNS = ("id", "account", "run_at", "status", "drive_link", "caption", "share_to_feed", "thumb_offset",
            "first_comment", "error", "result", "created_at", "started_at")
 
@@ -116,6 +130,7 @@ class JobStore:
 
     def _init(self) -> None:
         self._exec(SCHEMA)
+        self._exec(ACCOUNTS_SCHEMA)
 
     # -- operations ----------------------------------------------------------
     def add(self, *, account: str, run_at: datetime, drive_link: str, caption: str | None, share_to_feed: bool = True,
@@ -161,3 +176,20 @@ class JobStore:
     def finish(self, job_id: str, status: str, *, error: str | None = None, result: dict[str, Any] | None = None) -> None:
         self._exec("UPDATE jobs SET status = ?, error = ?, result = ? WHERE id = ?",
                    (status, error, json.dumps(result) if result else None, job_id))
+
+    # -- connected Instagram accounts (tokens arrive already encrypted) -------
+    def upsert_account(self, *, alias: str, ig_user_id: str, username: str, token_enc: str, expires_at: str, refreshed_at: str) -> None:
+        if self._exec("SELECT alias FROM ig_accounts WHERE alias = ?", (alias,)):
+            self._exec("UPDATE ig_accounts SET ig_user_id = ?, username = ?, token_enc = ?, expires_at = ?, refreshed_at = ? WHERE alias = ?",
+                       (ig_user_id, username, token_enc, expires_at, refreshed_at, alias))
+        else:
+            self._exec("INSERT INTO ig_accounts (alias, ig_user_id, username, token_enc, expires_at, refreshed_at, created_at) VALUES (?,?,?,?,?,?,?)",
+                       (alias, ig_user_id, username, token_enc, expires_at, refreshed_at, now_iso()))
+
+    def account_rows(self) -> list[dict[str, Any]]:
+        rows = self._exec(f"SELECT {', '.join(ACCOUNT_COLUMNS)} FROM ig_accounts ORDER BY alias")
+        return [dict(zip(ACCOUNT_COLUMNS, r)) for r in rows]
+
+    def delete_account(self, alias: str) -> bool:
+        self._exec("DELETE FROM ig_accounts WHERE alias = ?", (alias,))
+        return self._last_rowcount == 1

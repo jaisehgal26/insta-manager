@@ -5,12 +5,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from insta_manager.api import comments, insights, publishing
-from insta_manager.api.client import GraphAPIError, GraphClient
+from insta_manager.api.client import GraphAPIError
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from hosted import drive, runner
-from hosted.settings import ConfigError, api_version, fail, load_accounts, max_video_bytes
+from hosted import connect, drive, runner
+from hosted.settings import ConfigError, fail, load_accounts, make_client, max_video_bytes
 from hosted.store import JobStore, iso
 
 mcp = MCPServer(
@@ -55,9 +55,9 @@ def _account(alias: str):
     return acct
 
 
-def _client(alias: str) -> tuple[Any, GraphClient]:
+def _client(alias: str) -> tuple[Any, Any]:
     acct = _account(alias)
-    return acct, GraphClient(api_version=api_version(), access_token=acct.access_token)
+    return acct, make_client(acct)
 
 
 def _graph(e: GraphAPIError):
@@ -93,7 +93,30 @@ def list_accounts() -> dict[str, Any]:
         accounts = load_accounts()
     except ConfigError as e:
         fail(str(e))
-    return {"accounts": [{"alias": a.alias, "ig_user_id": a.ig_user_id, "page_id": a.page_id} for a in accounts.values()]}
+    return {"accounts": [{"alias": a.alias, "ig_user_id": a.ig_user_id, "page_id": a.page_id, "login": a.host, "source": a.source}
+                         for a in accounts.values()]}
+
+
+@mcp.tool(annotations=READ)
+def connect_instagram_link() -> dict[str, Any]:
+    """A link the account owner opens to connect their Instagram account (Instagram Login, no Facebook Page).
+    The link contains a secret, so only share it with the person connecting. The account must be Business or Creator."""
+    try:
+        return {"url": connect.connect_url(), "note": "Open this link, approve on Instagram, then call list_accounts."}
+    except ConfigError as e:
+        fail(str(e))
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def disconnect_account(alias: str, confirm: bool = False) -> dict[str, Any]:
+    """Remove an account that was connected through the connect link (its stored token is deleted).
+    Accounts configured in the server environment cannot be removed here. Dry run unless confirm=true."""
+    acct = _account(alias)
+    if acct.source != "connected":
+        fail("That account comes from the server configuration, not the connect link, so it cannot be removed here.")
+    if not confirm:
+        return {"dry_run": True, "account": alias, "note": "Not removed. Call again with confirm=true."}
+    return {"ok": store().delete_account(alias), "account": alias}
 
 
 @mcp.tool(annotations=READ)

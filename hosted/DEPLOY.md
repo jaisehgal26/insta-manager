@@ -60,9 +60,19 @@ can hit Google's per-file quota (then the job fails with a clear message).
 Ask Claude: “list my Instagram accounts”, “check this Drive link: …”, then schedule **one** reel on the secondary
 account a few minutes ahead (dry run first, then confirm). Watch it appear under `schedule_list` as `done`.
 
+## Connect accounts with Instagram Login (no Facebook Page) - branch feature/ig-login-oauth
+1. Meta app -> Add product **Instagram** -> **API setup with Instagram login**. Copy that product's **Instagram app ID and secret**
+   (they differ from the app's main ID/secret) and add them in Vercel as `IG_APP_ID` and `IG_APP_SECRET`.
+2. In the same screen add this **OAuth redirect URI**: `https://<project>.vercel.app/connect/callback`.
+3. Run `python hosted/prepare_env.py` and paste the new `TOKEN_ENC_KEY` into Vercel (Sensitive). Optional: `PUBLIC_BASE_URL`.
+4. While the app is in development mode, add each Instagram account as an app **Instagram Tester** (and accept the invite in Instagram).
+5. Ask Claude for `connect_instagram_link`, open it, approve. The account then shows in `list_accounts` (login: instagram).
+Tokens last ~60 days; the daily cron refreshes any within 7 days of expiry. `disconnect_account` deletes one.
+Accounts must be Business or Creator. Not yet verified against live Instagram: the resumable upload endpoint for these tokens.
+
 ## Tools
 `list_accounts`, `publishing_limit`, `check_drive_link`, `schedule_reel`, `schedule_list`, `schedule_cancel`,
-`publish_reel_now`, `run_due_now`, `account_insights`, `media_insights`, `list_comments`.
+`publish_reel_now`, `run_due_now`, `connect_instagram_link`, `disconnect_account`, `account_insights`, `media_insights`, `list_comments`.
 Anything that posts or changes state is a dry run unless `confirm=true`.
 
 ## Limits and known gaps
